@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}Review — Label Station{% endblock %}
+{% block body %}
+  <p class="eyebrow">Print review · {{ "grandMA3" if source == "ma" else "Blackout / CSV" }}</p>
+  <h1>{{ fixtures|length }} label{{ '' if fixtures|length == 1 else 's' }} ready</h1>
+  {% if unmapped or profile_review_groups %}
+    <p class="sub" style="color:var(--amber)">
+      {% if unmapped %}
+        Universe{{ '' if unmapped|length == 1 else 's' }}
+        <span class="mono">{{ unmapped|join(', ') }}</span>
+        {{ 'needs' if unmapped|length == 1 else 'need' }} a Link.
+      {% endif %}
+      {% if profile_review_groups %}
+        {{ profile_review_groups|length }} fixture profile/mode group{{ '' if profile_review_groups|length == 1 else 's' }} need review.
+      {% endif %}
+    </p>
+  {% else %}
+    <p class="sub">Check the labels, override any field if needed, then print.</p>
+  {% endif %}
+
+  {% if not template_ok %}
+  <div class="panel" style="border-color:rgba(255,177,59,.45)">
+    <p class="eyebrow" style="margin-bottom:8px;color:var(--amber)">Template missing</p>
+    <p class="muted" style="margin:0">Previews and printing need an active DYMO template. Upload one on the <a href="/templates">Template</a> page. You can still confirm the server received the job, but printing will report a template error until a template is loaded.</p>
+  </div>
+  {% endif %}
+
+  <form method="post" action="/review/{{ job_id }}">
+    {% for fx in fixtures %}
+    {% set row_idx = loop.index0 %}
+    {% set unm = fx.universe in unmapped %}
+    {% set profile_needs = fx.profile_key in profile_review_groups %}
+    <div class="panel" data-row="{{ row_idx }}" data-universe="{{ fx.universe }}" data-profile-group="{{ fx.profile_key }}"
+         style="display:flex;gap:18px;align-items:center;{% if unm or profile_needs %}border-color:rgba(255,177,59,.4){% endif %}">
+      {% if template_ok %}
+      <img id="preview-img-{{ row_idx }}"
+           src="/preview/{{ job_id }}/{{ row_idx }}.png"
+           alt="label {{ fx.fid }}"
+           data-live-preview="1"
+           data-idx="{{ row_idx }}"
+           style="width:300px;border-radius:8px;background:#fff;flex-shrink:0">
+      {% else %}
+      <div style="width:300px;min-height:170px;border-radius:8px;background:#fff;color:#222;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;flex-shrink:0">
+        Template missing<br><span style="font-family:monospace">{{ fx.fid }}</span>
+      </div>
+      {% endif %}
+
+      <div style="flex:1">
+        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px">
+          <div><span class="muted mono" style="font-size:11px">FID</span><br><span class="mono" style="font-size:18px;color:var(--amber)">{{ fx.fid }}</span></div>
+          <div><span class="muted mono" style="font-size:11px">ADDRESS</span><br><span class="mono">{{ fx.universe }}/{{ '%03d'|format(fx.address|int) }}</span></div>
+          <div><span class="muted mono" style="font-size:11px">COPIES</span><br><span class="mono" id="copies-label-{{ row_idx }}">1 label</span></div>
+          {% if fx.profile_override_applied %}
+          <div><span class="muted mono" style="font-size:11px">OVERRIDE</span><br><span class="mono" style="color:var(--green)">profile/mode applied</span></div>
+          {% endif %}
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end">
+          <div>
+            <label class="fld" for="link_{{ row_idx }}">Link {% if unm %}<span style="color:var(--amber)">— needs value</span>{% endif %}</label>
+            <input type="text" id="link_{{ row_idx }}" name="link_{{ row_idx }}"
+                   value="{{ fx.link }}" placeholder="enter link"
+                   data-sync-kind="link" data-universe="{{ fx.universe }}" data-idx="{{ row_idx }}"
+                   {% if unm %}autofocus{% endif %}>
+          </div>
+
+          <div>
+            <label class="fld" for="fixturetype_{{ row_idx }}">Fixture type</label>
+            <input type="text" id="fixturetype_{{ row_idx }}" name="fixturetype_{{ row_idx }}"
+                   value="{{ fx.fixturetype }}" placeholder="Titan Tube"
+                   data-sync-kind="fixturetype" data-profile-group="{{ fx.profile_key }}" data-idx="{{ row_idx }}">
+            <div class="muted mono" style="font-size:10px;margin-top:4px">Source: {{ fx.raw_fixturetype or fx.fixturetype or 'blank' }}</div>
+          </div>
+
+          <div>
+            <label class="fld" for="profile_{{ row_idx }}">Profile {% if profile_needs %}<span style="color:var(--amber)">— review</span>{% endif %}</label>
+            <input type="text" id="profile_{{ row_idx }}" name="profile_{{ row_idx }}"
+                   value="{{ fx.profile }}" placeholder="36ch"
+                   data-sync-kind="profile" data-profile-group="{{ fx.profile_key }}" data-idx="{{ row_idx }}">
+            <div class="muted mono" style="font-size:10px;margin-top:4px">Source: {{ fx.raw_profile or 'blank' }}</div>
+          </div>
+
+          <div>
+            <label class="fld" for="description_{{ row_idx }}">Description {% if profile_needs %}<span style="color:var(--amber)">— review</span>{% endif %}</label>
+            <input type="text" id="description_{{ row_idx }}" name="description_{{ row_idx }}"
+                   value="{{ fx.description }}" placeholder="Standard"
+                   data-sync-kind="description" data-profile-group="{{ fx.profile_key }}" data-idx="{{ row_idx }}">
+            <div class="muted mono" style="font-size:10px;margin-top:4px">Source: {{ fx.raw_description or 'blank' }}</div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px">
+          {% if unm %}
+          <label class="mono" style="font-size:12px;color:var(--ink-dim);display:flex;gap:6px;align-items:center;cursor:pointer">
+            <input type="checkbox" name="save_universe" value="{{ fx.universe }}" data-sync-kind="save-link" data-universe="{{ fx.universe }}">
+            remember Link for U{{ fx.universe }}
+          </label>
+          {% endif %}
+          <label class="mono" style="font-size:12px;color:var(--ink-dim);display:flex;gap:6px;align-items:center;cursor:pointer">
+            <input type="checkbox" name="save_profile_group" value="{{ fx.profile_key }}" data-sync-kind="save-profile" data-profile-group="{{ fx.profile_key }}">
+            remember Fixture type/Profile/Description for matching {{ fx.raw_fixturetype or fx.fixturetype }} profile group
+          </label>
+          <label class="mono" style="font-size:12px;color:var(--ink-dim);display:flex;gap:6px;align-items:center;cursor:pointer">
+            <input type="checkbox" name="ballast_fixturetype" value="{{ fx.raw_fixturetype or fx.fixturetype }}"
+                   data-sync-kind="ballast" data-fixturetype="{{ fx.raw_fixturetype or fx.fixturetype }}" data-idx="{{ row_idx }}">
+            add ballast label for all {{ fx.fixturetype }} fixtures
+          </label>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+
+    <div style="display:flex;gap:12px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn primary" type="submit" id="print-button">Print {{ fixtures|length }} label{{ '' if fixtures|length == 1 else 's' }}</button>
+      <button class="btn" type="submit" formaction="/review/{{ job_id }}/discard" formmethod="post" formnovalidate>Discard this batch</button>
+      <a class="btn" href="/">Back to status</a>
+    </div>
+    <p class="muted" style="font-size:12px;margin-top:10px">If a new batch arrives from grandMA3 or CSV, this review page will automatically switch to the newest batch.</p>
+  </form>
+
+<script>
+  const JOB_ID = {{ job_id|tojson }};
+  const THIS_REVIEW_URL = `/review/${JOB_ID}`;
+  const previewTimers = new Map();
+  const previewObjectUrls = new Map();
+
+  function syncText(selector, attr, value, source){
+    document.querySelectorAll(selector).forEach(el => {
+      if(el !== source && el.getAttribute(attr) === value) el.value = source.value;
+    });
+  }
+
+  function syncChecked(selector, attr, value, source){
+    document.querySelectorAll(selector).forEach(el => {
+      if(el !== source && el.getAttribute(attr) === value) el.checked = source.checked;
+    });
+  }
+
+  function updateCopyLabels(){
+    let totalCopies = 0;
+    const rows = document.querySelectorAll('[data-row]');
+    rows.forEach(row => {
+      const idx = row.getAttribute('data-row');
+      const ft = row.querySelector('input[data-sync-kind="ballast"]')?.dataset.fixturetype || '';
+      const checked = !!document.querySelector(`input[data-sync-kind="ballast"][data-fixturetype="${CSS.escape(ft)}"]:checked`);
+      const copies = checked ? 2 : 1;
+      totalCopies += copies;
+      const label = document.getElementById(`copies-label-${idx}`);
+      if(label) label.textContent = copies === 2 ? '2 labels' : '1 label';
+    });
+    const btn = document.getElementById('print-button');
+    if(btn){
+      const fixtureCount = rows.length;
+      btn.textContent = `Print ${totalCopies} label${totalCopies === 1 ? '' : 's'} (${fixtureCount} fixture${fixtureCount === 1 ? '' : 's'})`;
+    }
+  }
+
+  function field(idx, name){
+    const el = document.getElementById(`${name}_${idx}`);
+    return el ? el.value : '';
+  }
+
+  function previewPayload(idx){
+    return {
+      link: field(idx, 'link'),
+      profile: field(idx, 'profile'),
+      description: field(idx, 'description'),
+      fixturetype: field(idx, 'fixturetype')
+    };
+  }
+
+  async function refreshPreviewNow(idx){
+    const img = document.getElementById(`preview-img-${idx}`);
+    if(!img) return;
+
+    img.style.opacity = '0.55';
+    try{
+      const r = await fetch(`/preview/${JOB_ID}/${idx}.png`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(previewPayload(idx))
+      });
+      if(!r.ok) throw new Error(await r.text());
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const old = previewObjectUrls.get(idx);
+      previewObjectUrls.set(idx, url);
+      img.onload = () => {
+        img.style.opacity = '1';
+        if(old) URL.revokeObjectURL(old);
+      };
+      img.src = url;
+    }catch(e){
+      img.style.opacity = '1';
+      console.warn('Preview refresh failed', idx, e);
+    }
+  }
+
+  function schedulePreview(idx){
+    idx = String(idx);
+    if(previewTimers.has(idx)) clearTimeout(previewTimers.get(idx));
+    previewTimers.set(idx, setTimeout(() => refreshPreviewNow(idx), 250));
+  }
+
+  function schedulePreviewsForInputs(inputs){
+    const indices = new Set();
+    inputs.forEach(el => {
+      if(el.dataset && el.dataset.idx !== undefined) indices.add(el.dataset.idx);
+    });
+    indices.forEach(schedulePreview);
+  }
+
+  async function watchForReplacementJob(){
+    try{
+      const r = await fetch(`/api/current-review?job_id=${encodeURIComponent(JOB_ID)}`);
+      const s = await r.json();
+      if(s.latest_review_url && s.latest_review_url !== THIS_REVIEW_URL){
+        window.location.href = s.latest_review_url;
+        return;
+      }
+      // This happens when you resend from MA and the new batch auto-prints,
+      // or when the current batch is discarded elsewhere. Don't leave the
+      // browser stuck on stale labels.
+      if(s.job_exists === false){
+        window.location.href = '/';
+      }
+    }catch(e){}
+  }
+  setInterval(watchForReplacementJob, 1500);
+
+  document.addEventListener('input', (ev) => {
+    const el = ev.target;
+    if(!el.dataset) return;
+
+    if(el.dataset.syncKind === 'link'){
+      syncText('input[data-sync-kind="link"]', 'data-universe', el.dataset.universe, el);
+      schedulePreviewsForInputs(document.querySelectorAll(`input[data-sync-kind="link"][data-universe="${CSS.escape(el.dataset.universe)}"]`));
+    }
+
+    if(el.dataset.syncKind === 'profile'){
+      syncText('input[data-sync-kind="profile"]', 'data-profile-group', el.dataset.profileGroup, el);
+      schedulePreviewsForInputs(document.querySelectorAll(`input[data-sync-kind="profile"][data-profile-group="${CSS.escape(el.dataset.profileGroup)}"]`));
+    }
+
+    if(el.dataset.syncKind === 'fixturetype'){
+      syncText('input[data-sync-kind="fixturetype"]', 'data-profile-group', el.dataset.profileGroup, el);
+      schedulePreviewsForInputs(document.querySelectorAll(`input[data-sync-kind="fixturetype"][data-profile-group="${CSS.escape(el.dataset.profileGroup)}"]`));
+    }
+
+    if(el.dataset.syncKind === 'description'){
+      syncText('input[data-sync-kind="description"]', 'data-profile-group', el.dataset.profileGroup, el);
+      schedulePreviewsForInputs(document.querySelectorAll(`input[data-sync-kind="description"][data-profile-group="${CSS.escape(el.dataset.profileGroup)}"]`));
+    }
+  });
+
+  document.addEventListener('change', (ev) => {
+    const el = ev.target;
+    if(!el.dataset) return;
+    if(el.dataset.syncKind === 'save-link'){
+      syncChecked('input[data-sync-kind="save-link"]', 'data-universe', el.dataset.universe, el);
+    }
+    if(el.dataset.syncKind === 'save-profile'){
+      syncChecked('input[data-sync-kind="save-profile"]', 'data-profile-group', el.dataset.profileGroup, el);
+    }
+    if(el.dataset.syncKind === 'ballast'){
+      syncChecked('input[data-sync-kind="ballast"]', 'data-fixturetype', el.dataset.fixturetype, el);
+      updateCopyLabels();
+    }
+  });
+
+  updateCopyLabels();
+</script>
+{% endblock %}

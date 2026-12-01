@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Done — Label Station{% endblock %}
+{% block body %}
+  <p class="eyebrow">Print job</p>
+  {% if summary.errors %}
+    <h1>Printed {{ summary.printed }} of {{ summary.total }}</h1>
+    <p class="sub" style="color:var(--red)">Some labels failed.</p>
+    <div class="panel">
+      <table>
+        <thead><tr><th>FID</th><th>Error</th></tr></thead>
+        <tbody>
+          {% for e in summary.errors %}
+          <tr><td style="color:var(--amber)">{{ e.fid }}</td><td>{{ e.error }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <h1>Printed {{ summary.total_copies or summary.printed }} label{{ '' if (summary.total_copies or summary.printed) == 1 else 's' }}</h1>
+    <p class="sub">All good. {{ summary.printed }} fixture{{ '' if summary.printed == 1 else 's' }} processed. You can close this window.</p>
+  {% endif %}
+  <a class="btn" href="/">Back to status</a>
+{% endblock %}

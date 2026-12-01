@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Template — Label Station{% endblock %}
+{% block nav_templates %}active{% endblock %}
+{% block body %}
+  <p class="eyebrow">Template manager</p>
+  <h1>DYMO label template</h1>
+  <p class="sub">Upload any DYMO Connect template that contains the Label Station placeholder tokens. Templates stay saved, so you can switch between them without uploading again.</p>
+
+  <div class="panel">
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+      {% if status.ok %}
+        <span class="pill ok"><span class="led"></span>Template ready</span>
+      {% else %}
+        <span class="pill warn"><span class="led"></span>Template needs attention</span>
+      {% endif %}
+      <span class="pill"><span class="led"></span>{{ status.source }}</span>
+      <span class="pill"><span class="led"></span>{{ status.name }}</span>
+    </div>
+
+    {% if status.xml_ok %}
+      <p class="muted" style="margin-top:0">XML/DYMO file reads correctly.</p>
+    {% else %}
+      <p style="color:var(--red);margin-top:0">XML/DYMO read error: <span class="mono">{{ status.xml_error }}</span></p>
+    {% endif %}
+
+    <table>
+      <thead><tr><th style="width:190px">Token</th><th>Status</th><th>Print field</th></tr></thead>
+      <tbody>
+        {% for token in required_tokens %}
+        <tr>
+          <td style="color:var(--amber)">{{ token }}</td>
+          {% if token in status.found_tokens %}
+            <td style="color:var(--green)">found</td>
+          {% else %}
+            <td style="color:var(--red)">missing</td>
+          {% endif %}
+          <td>
+            {% if token == '#fid' %}Fixture ID{% endif %}
+            {% if token == '#u' %}Universe{% endif %}
+            {% if token == '#add' %}DMX address, zero-padded to 3 digits{% endif %}
+            {% if token == '#profile' %}Mode/profile line{% endif %}
+            {% if token == '#description' %}Mode description{% endif %}
+            {% if token == '#fixturetype' %}Fixture name/type{% endif %}
+            {% if token == '#link' %}Link key / CRMX / hardline text{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <p class="eyebrow" style="margin-bottom:12px">Saved templates</p>
+    {% if saved_templates %}
+    <table>
+      <thead><tr><th style="width:120px">Active</th><th>Template</th><th style="width:150px">Uploaded</th><th style="width:130px">Tokens</th><th style="width:190px"></th></tr></thead>
+      <tbody>
+        {% for tpl in saved_templates %}
+        <tr>
+          <td>
+            {% if tpl.active %}
+              <span class="pill ok" style="white-space:nowrap"><span class="led"></span>in use</span>
+            {% else %}
+              <form method="post" action="/templates/activate">
+                <input type="hidden" name="template_id" value="{{ tpl.id }}">
+                <button class="btn" type="submit">Use this</button>
+              </form>
+            {% endif %}
+          </td>
+          <td class="mono">{{ tpl.name }}</td>
+          <td class="muted mono" style="font-size:12px">{{ tpl.uploaded_at }}</td>
+          <td>
+            {% if tpl.ok %}
+              <span style="color:var(--green)">all found</span>
+            {% else %}
+              <span style="color:var(--amber)">missing {{ tpl.missing_tokens|join(', ') }}</span>
+            {% endif %}
+          </td>
+          <td style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn" href="/templates/download?id={{ tpl.id }}">Download</a>
+            <form method="post" action="/templates/delete" onsubmit="return confirm('Delete {{ tpl.name }}? This cannot be undone.')">
+              <input type="hidden" name="template_id" value="{{ tpl.id }}">
+              <button class="btn danger" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted" style="font-size:13px;margin-bottom:0">Switching takes effect immediately, including for a review batch already on screen. Uploading a file with a name already listed replaces that template.</p>
+    {% else %}
+    <p class="muted" style="margin:0">No templates saved yet. Upload one below; it stays saved so you can switch back to it later.</p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <p class="eyebrow" style="margin-bottom:12px">Upload template</p>
+    <form method="post" action="/templates/upload" enctype="multipart/form-data" style="display:grid;grid-template-columns:minmax(260px,1fr) auto;gap:12px;align-items:end">
+      <div>
+        <label class="fld" for="template">DYMO template file</label>
+        <input type="file" id="template" name="template" accept=".dymo,.label,.xml" required
+               style="width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--ink);font-family:var(--mono);font-size:14px;padding:9px 11px;border-radius:7px">
+      </div>
+      <button class="btn primary" type="submit">Upload + use</button>
+      <label class="mono" style="grid-column:1 / -1;font-size:12px;color:var(--ink-dim);display:flex;gap:8px;align-items:center;cursor:pointer">
+        <input type="checkbox" name="allow_missing" value="1">
+        allow template with missing tokens. Missing fields will not print on that template.
+      </label>
+    </form>
+  </div>
+
+  <div class="panel">
+    <p class="eyebrow" style="margin-bottom:12px">Test preview</p>
+    {% if status.ok %}
+      <img src="/templates/sample-preview.png?ts={{ status.name|urlencode }}" alt="sample label preview" style="width:360px;max-width:100%;border-radius:8px;background:#fff">
+      <p class="muted" style="font-size:13px;margin-bottom:0">This preview uses sample values. DYMO's real renderer is still the final authority when printing.</p>
+    {% else %}
+      <p class="muted">Upload a valid template with all required tokens to see a preview.</p>
+    {% endif %}
+  </div>
+
+  <div class="panel" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+    {% if status.path %}
+      <a class="btn" href="/templates/download">Download active template</a>
+    {% endif %}
+    <form method="post" action="/templates/restore" onsubmit="return confirm('Print from the bundled default template instead? Saved templates are kept.')">
+      <button class="btn" type="submit">Use default template</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <p class="eyebrow" style="margin-bottom:12px">How to make a custom template</p>
+    <table>
+      <tr><td class="muted" style="width:38px">1</td><td>Design the label in DYMO Connect.</td></tr>
+      <tr><td class="muted">2</td><td>Type the placeholder tokens exactly where you want Label Station data to appear.</td></tr>
+      <tr><td class="muted">3</td><td>Save as a <span class="mono">.dymo</span> file and upload it here.</td></tr>
+    </table>
+  </div>
+{% endblock %}
