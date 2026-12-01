@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Patch CSV — Label Station{% endblock %}
+{% block nav_patch %}active{% endblock %}
+{% block body %}
+  <p class="eyebrow">CSV patch</p>
+  <h1>Active patch CSV</h1>
+  <p class="sub">Upload a Blackout/CSV patch, then map whichever columns contain the label data. Column order does not matter and extra columns are ignored.</p>
+
+  <div class="panel">
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+      {% if status.exists %}
+        <span class="pill ok"><span class="led"></span>{{ status.rows }} rows loaded</span>
+        <span class="pill"><span class="led"></span>{{ status.filename }}</span>
+      {% else %}
+        <span class="pill warn"><span class="led"></span>No CSV loaded</span>
+      {% endif %}
+      {% if status.missing_required %}
+        <span class="pill warn"><span class="led"></span>Mapping incomplete</span>
+      {% else %}
+        <span class="pill ok"><span class="led"></span>Mapping ready</span>
+      {% endif %}
+    </div>
+
+    <form method="post" action="/patch/upload" enctype="multipart/form-data" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+      <div style="flex:1;min-width:280px">
+        <label class="fld" for="csv_file">Upload / replace CSV</label>
+        <input type="file" id="csv_file" name="csv_file" accept=".csv,text/csv" required>
+      </div>
+      <button class="btn primary" type="submit">Upload CSV</button>
+    </form>
+    <p class="muted" style="font-size:12px;margin:12px 0 0">Uploading a new CSV immediately replaces the active patch and re-detects columns. Your Link Map, profile overrides, and template stay saved.</p>
+  </div>
+
+  {% if status.exists %}
+  <div class="panel">
+    <p class="eyebrow" style="margin-bottom:12px">Column mapping</p>
+    <p class="muted" style="margin-top:0">These are auto-detected from the uploaded file. Remap anything that is wrong. The CSV can contain extra columns; leave unused fields blank.</p>
+
+    {% if status.missing_required %}
+      <p class="muted" style="color:var(--amber)">Required mapping missing: <span class="mono">{{ status.missing_required|join(', ') }}</span></p>
+    {% endif %}
+
+    <form method="post" action="/patch/mapping">
+      <table>
+        <thead><tr><th style="width:210px">Label field</th><th>CSV column</th><th>Notes</th></tr></thead>
+        <tbody>
+          {% set labels = {
+            'fid':'Fixture ID / label number',
+            'address_label':'Universe/address string',
+            'universe':'Universe fallback',
+            'address':'Address fallback',
+            'fixturetype':'Fixture type/name',
+            'profile':'Profile/mode line',
+            'description':'Description line',
+            'link':'Optional link column'
+          } %}
+          {% set notes = {
+            'fid':'Required. Example: FIXTURE_NUMBER.',
+            'address_label':'Preferred. Example: ADDRESS_FOR_LABELS with 2/001.',
+            'universe':'Optional fallback if universe is separate.',
+            'address':'Optional fallback if address is separate.',
+            'fixturetype':'Required. Example: FIXTURE_TYPE.',
+            'profile':'Optional but recommended. Example: MODE.',
+            'description':'Optional but recommended. Example: DESCRIPTION.',
+            'link':'Optional. If blank/missing, Link Map is used by universe.'
+          } %}
+          {% for field in canonical_fields %}
+          <tr>
+            <td><span class="mono" style="color:var(--amber)">{{ field }}</span><br><span class="muted" style="font-size:12px">{{ labels[field] }}</span></td>
+            <td>
+              <select name="{{ field }}">
+                <option value="">— not mapped —</option>
+                {% for col in status.columns %}
+                  <option value="{{ col }}" {% if status.mapping[field] == col %}selected{% endif %}>{{ col }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td class="muted" style="font-size:12px">{{ notes[field] }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div style="margin-top:16px">
+        <button class="btn primary" type="submit">Save column mapping</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="panel" style="padding:0;overflow:auto">
+    <div style="padding:18px 20px 8px">
+      <p class="eyebrow" style="margin-bottom:6px">CSV preview</p>
+      <p class="muted" style="margin:0 0 8px">First rows from the active CSV.</p>
+    </div>
+    {% if sample_rows %}
+    <table>
+      <thead>
+        <tr>{% for col in status.columns %}<th>{{ col }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in sample_rows %}
+        <tr>{% for col in status.columns %}<td>{{ row[col] }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <div style="padding:30px" class="muted">No preview rows available.</div>
+    {% endif %}
+  </div>
+  {% endif %}
+{% endblock %}

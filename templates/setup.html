@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Link map — Label Station{% endblock %}
+{% block nav_setup %}active{% endblock %}
+{% block body %}
+  <p class="eyebrow">Initial setup</p>
+  <h1>Universe → link map</h1>
+  <p class="sub">Build the Link text from a key, optional letter, and link type. The stored result is what prints in the label's Link field.</p>
+
+  <div class="panel">
+    <p class="eyebrow" style="margin-bottom:12px">Single universe</p>
+    <form method="post" action="/setup/save" class="link-builder" style="display:grid;grid-template-columns:110px 170px 70px 180px minmax(180px,1fr) auto;gap:12px;align-items:end">
+      <div>
+        <label class="fld" for="u">Universe</label>
+        <input type="number" id="u" name="universe" min="1" placeholder="1" required>
+      </div>
+      <div>
+        <label class="fld" for="key">Link key</label>
+        <input type="text" id="key" name="link_key" inputmode="numeric" pattern="\d{8}" maxlength="8" placeholder="11111111" data-link-key>
+      </div>
+      <div>
+        <label class="fld" for="letter">Letter</label>
+        <input type="text" id="letter" name="link_letter" maxlength="1" placeholder="A" data-link-letter style="text-transform:uppercase">
+      </div>
+      <div>
+        <label class="fld" for="type">Type</label>
+        <select id="type" name="link_type" data-link-type style="width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--ink);font-family:var(--mono);font-size:14px;padding:9px 11px;border-radius:7px">
+          <option value="CRMX">CRMX</option>
+          <option value="CRMX²">CRMX²</option>
+          <option value="DMX Hardline">DMX Hardline</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+      <div>
+        <label class="fld" for="other">Other text</label>
+        <input type="text" id="other" name="link_other" placeholder="custom link text" data-link-other>
+      </div>
+      <button class="btn primary" type="submit">Add / update</button>
+      <div style="grid-column:1 / -1" class="muted mono">Preview: <span data-link-preview style="color:var(--amber)">11111111 CRMX</span></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <p class="eyebrow" style="margin-bottom:12px">Bulk add</p>
+    <p class="muted" style="margin-top:0">Create a set of universe rows, then fill each Link key/letter/type before saving. Use this when you need to build the show map quickly.</p>
+
+    <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:18px">
+      <div style="width:150px">
+        <label class="fld" for="bulk-start">Start universe</label>
+        <input type="number" id="bulk-start" min="1" value="1">
+      </div>
+      <div style="width:130px">
+        <label class="fld" for="bulk-count">How many</label>
+        <input type="number" id="bulk-count" min="1" max="512" value="8">
+      </div>
+      <button type="button" class="btn" id="bulk-build">Build rows</button>
+    </div>
+
+    <form method="post" action="/setup/bulk-save" id="bulk-form" style="display:none">
+      <div style="overflow:auto;border:1px solid var(--line);border-radius:10px">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:110px">Universe</th>
+              <th style="width:180px">Link key</th>
+              <th style="width:75px">Letter</th>
+              <th style="width:180px">Type</th>
+              <th>Other text</th>
+              <th>Preview</th>
+            </tr>
+          </thead>
+          <tbody id="bulk-rows"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:14px">
+        <button class="btn primary" type="submit">Save bulk rows</button>
+        <button class="btn" type="button" id="bulk-clear">Clear rows</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="panel" style="border-color:rgba(255,92,92,.35)">
+    <p class="eyebrow" style="margin-bottom:12px;color:var(--red)">Reset link map</p>
+    <p class="muted" style="margin-top:0">Reset all clears the saved universe → link map back to 0 mappings and removes every added universe. Profile/mode overrides and templates are not affected.</p>
+    <form method="post" action="/setup/reset" onsubmit="return confirm('Reset the entire Link Map? This wipes every saved universe link.');">
+      <input type="hidden" name="confirm_reset" value="RESET">
+      <button class="btn danger" type="submit">Reset all link mappings</button>
+    </form>
+  </div>
+
+  <div class="panel" style="padding:0;overflow:hidden">
+    {% if mapping %}
+    <table>
+      <thead>
+        <tr><th style="width:140px">Universe</th><th>Link</th><th style="width:90px"></th></tr>
+      </thead>
+      <tbody>
+        {% for u, link in mapping.items() %}
+        <tr>
+          <td style="color:var(--amber)">{{ u }}</td>
+          <td>{{ link }}</td>
+          <td>
+            <form method="post" action="/setup/delete" onsubmit="return confirm('Remove universe {{ u }}?')">
+              <input type="hidden" name="universe" value="{{ u }}">
+              <button class="btn danger sm" type="submit">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div style="padding:34px 20px;text-align:center" class="muted">
+      No mappings yet. Add your first universe above.
+    </div>
+    {% endif %}
+  </div>
+
+<style>
+  select:focus{outline:2px solid var(--amber);outline-offset:1px;border-color:transparent}
+  .mini-input{background:var(--panel-2);border:1px solid var(--line);color:var(--ink);font-family:var(--mono);font-size:14px;padding:7px 9px;border-radius:7px;width:100%}
+</style>
+<script>
+  function onlyDigits(s){ return String(s || '').replace(/\D+/g, '').slice(0, 8); }
+  function cleanLetter(s){ return String(s || '').trim().toUpperCase().slice(0, 1); }
+  function composeLink(key, letter, type, other){
+    key = onlyDigits(key);
+    letter = cleanLetter(letter);
+    type = type || 'CRMX';
+    other = String(other || '').trim();
+
+    if(type === 'Other'){
+      // Custom/Other intentionally replaces the entire Link field.
+      // Key and letter are ignored.
+      return other || 'Other';
+    }
+    if(type === 'DMX Hardline'){
+      return key ? `${key}${letter} DMX Hardline` : 'DMX Hardline';
+    }
+    const typeText = (type === 'CRMX²' || type === 'CRMX^2') ? 'CRMX²' : 'CRMX';
+    return key ? `${key}${letter} ${typeText}` : typeText;
+  }
+  function refreshBuilderPreview(form){
+    const key = form.querySelector('[data-link-key]');
+    const letter = form.querySelector('[data-link-letter]');
+    const type = form.querySelector('[data-link-type]');
+    const other = form.querySelector('[data-link-other]');
+    const preview = form.querySelector('[data-link-preview]');
+    const isOther = type && type.value === 'Other';
+
+    if(key){
+      key.value = onlyDigits(key.value);
+      key.disabled = isOther;
+    }
+    if(letter){
+      letter.value = cleanLetter(letter.value);
+      letter.disabled = isOther;
+    }
+    if(other){
+      other.disabled = !isOther;
+      other.placeholder = isOther ? 'custom link text' : 'only used when Type = Other';
+    }
+    if(preview) preview.textContent = composeLink(key?.value, letter?.value, type?.value, other?.value);
+  }
+  document.querySelectorAll('.link-builder').forEach(form => {
+    form.addEventListener('input', () => refreshBuilderPreview(form));
+    form.addEventListener('change', () => refreshBuilderPreview(form));
+    refreshBuilderPreview(form);
+  });
+
+  const bulkRows = document.getElementById('bulk-rows');
+  const bulkForm = document.getElementById('bulk-form');
+  function bulkRow(u){
+    return `<tr class="link-builder">
+      <td><input class="mini-input" type="number" name="universe" min="1" value="${u}" required></td>
+      <td><input class="mini-input" type="text" name="link_key" inputmode="numeric" pattern="\\d{8}" maxlength="8" placeholder="11111111" data-link-key></td>
+      <td><input class="mini-input" type="text" name="link_letter" maxlength="1" placeholder="A" data-link-letter style="text-transform:uppercase"></td>
+      <td><select class="mini-input" name="link_type" data-link-type>
+        <option value="CRMX">CRMX</option>
+        <option value="CRMX²">CRMX²</option>
+        <option value="DMX Hardline">DMX Hardline</option>
+        <option value="Other">Other</option>
+      </select></td>
+      <td><input class="mini-input" type="text" name="link_other" placeholder="custom link text" data-link-other></td>
+      <td class="mono" style="color:var(--amber)"><span data-link-preview>CRMX</span></td>
+    </tr>`;
+  }
+  document.getElementById('bulk-build').addEventListener('click', () => {
+    const start = parseInt(document.getElementById('bulk-start').value || '1', 10);
+    const count = Math.max(1, Math.min(512, parseInt(document.getElementById('bulk-count').value || '1', 10)));
+    bulkRows.innerHTML = '';
+    for(let i=0; i<count; i++) bulkRows.insertAdjacentHTML('beforeend', bulkRow(start + i));
+    bulkForm.style.display = '';
+    bulkRows.querySelectorAll('.link-builder').forEach(row => refreshBuilderPreview(row));
+  });
+  document.getElementById('bulk-clear').addEventListener('click', () => {
+    bulkRows.innerHTML = '';
+    bulkForm.style.display = 'none';
+  });
+  bulkRows.addEventListener('input', ev => {
+    const row = ev.target.closest('.link-builder');
+    if(row) refreshBuilderPreview(row);
+  });
+  bulkRows.addEventListener('change', ev => {
+    const row = ev.target.closest('.link-builder');
+    if(row) refreshBuilderPreview(row);
+  });
+</script>
+{% endblock %}

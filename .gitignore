@@ -1,0 +1,21 @@
+# Build output
+build/
+dist/
+*.spec.bak
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv-mac/
+venv/
+
+# Runtime data written next to the app (uploaded CSVs, templates, link map)
+data/
+
+# Packaged releases are attached to GitHub Releases, not committed
+*.zip
+*.dmg
+
+# macOS
+.DS_Store

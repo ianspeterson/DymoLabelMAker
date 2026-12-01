@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Status — Label Station{% endblock %}
+{% block nav_home %}active{% endblock %}
+{% block body %}
+  <p class="eyebrow">Control panel</p>
+  <h1>Label Station is running</h1>
+  <p class="sub">One app for grandMA3 and Blackout/CSV. Both inputs feed the same template, Link Map, review screen, ballast-label option, and DYMO printer.</p>
+
+  <div class="panel">
+    <div style="display:flex;gap:12px;flex-wrap:wrap" id="status-pills">
+      {% if simulate %}
+        <span class="pill sim"><span class="led"></span>Simulate mode</span>
+      {% else %}
+        <span class="pill ok"><span class="led"></span>Real print mode</span>
+      {% endif %}
+      <span class="pill" id="dymo-pill"><span class="led"></span><span id="dymo-status">Checking DYMO Web API…</span></span>
+      {% if template_ok %}
+        <span class="pill ok"><span class="led"></span>Template: {{ template_name }}</span>
+      {% else %}
+        <span class="pill warn"><span class="led"></span>Template missing</span>
+      {% endif %}
+      <span class="pill"><span class="led"></span><span id="map-count">{{ mapping_count }}</span> universes mapped</span>
+      <span class="pill"><span class="led"></span><span id="override-count">{{ override_count }}</span> profile overrides</span>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:18px;margin-bottom:18px">
+    <div class="panel" style="margin-bottom:0">
+      <p class="eyebrow" style="margin-bottom:8px">grandMA3 input</p>
+      <h2 style="font-size:20px;margin:0 0 8px">Ready for MA</h2>
+      <p class="muted" style="margin-top:0">Run the included MA plugin and point it at one of the network addresses below. The plugin POSTs fixture data to <span class="mono">/print</span>.</p>
+      <table>
+        <tr><td class="muted" style="width:120px">Last request</td><td id="last-kind" class="mono">none yet</td></tr>
+        <tr><td class="muted">From</td><td id="last-from" class="mono">—</td></tr>
+        <tr><td class="muted">Time</td><td id="last-time" class="mono">—</td></tr>
+      </table>
+      <p class="muted" style="font-size:13px;margin-bottom:0">Recommended plugin: <span class="mono">ma_plugins/LabelStation_PrintFromPatch_V4_8_ObjectList.lua</span></p>
+    </div>
+
+    <div class="panel" style="margin-bottom:0">
+      <p class="eyebrow" style="margin-bottom:8px">Blackout / CSV input</p>
+      <h2 style="font-size:20px;margin:0 0 8px">Print from active CSV</h2>
+      {% if csv_status.exists %}
+        <p class="muted" style="margin-top:0">Active patch: <span class="mono">{{ csv_status.filename }}</span> — {{ csv_status.rows }} rows.</p>
+      {% else %}
+        <p class="muted" style="margin-top:0">No CSV loaded. <a href="/patch">Upload a Blackout patch CSV</a> first.</p>
+      {% endif %}
+      <form method="post" action="/csv/print">
+        <label class="fld" for="range">Fixture syntax</label>
+        <input type="text" id="range" name="range" value="1 thru" placeholder="201 t 208" required>
+        <label class="mono" style="font-size:12px;color:var(--ink-dim);display:flex;gap:7px;align-items:center;margin:12px 0;cursor:pointer">
+          <input type="checkbox" name="force_review" value="1" checked>
+          review before printing
+        </label>
+        <button class="btn primary" type="submit" {% if not csv_status.exists or csv_status.missing_required %}disabled{% endif %}>Build labels</button>
+      </form>
+      {% if csv_status.missing_required %}
+        <p class="muted" style="margin:12px 0 0;color:var(--amber)">CSV mapping needs: <span class="mono">{{ csv_status.missing_required|join(', ') }}</span>. <a href="/patch">Fix mapping</a>.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <p class="eyebrow" style="margin-bottom:12px">Network addresses</p>
+    <p class="muted" style="margin-top:0">The server listens on all active IPv4 adapters. Use the address on the same network as the MA console. MA onPC on this computer can use <span class="mono">127.0.0.1:{{ port }}</span>.</p>
+    <table id="access-url-table">
+      {% for url in access_urls %}
+      <tr><td class="mono"><a href="{{ url }}">{{ url }}</a></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  {% if not template_ok %}
+  <div class="panel" style="border-color:rgba(255,177,59,.45)">
+    <p class="eyebrow" style="margin-bottom:8px;color:var(--amber)">Template required</p>
+    <p class="muted" style="margin:0">Upload your DYMO template on the <a href="/templates">Template page</a> before printing. MA network testing still works at <span class="mono">/ma-test</span> without a template.</p>
+  </div>
+  {% endif %}
+
+  <div class="panel">
+    <p class="eyebrow" style="margin-bottom:12px">Shared setup</p>
+    <table>
+      <tr><td class="muted" style="width:38px">1</td><td>Upload your DYMO template on the <a href="/templates">Template</a> page.</td></tr>
+      <tr><td class="muted">2</td><td>Set universe Link values on the <a href="/setup">Link Map</a> page. CSV Link data can override the map when present.</td></tr>
+      <tr><td class="muted">3</td><td>For Blackout, upload/remap a patch on <a href="/patch">Patch CSV</a>. For MA, run the included plugin.</td></tr>
+      <tr><td class="muted">4</td><td>On the Review page you can edit Link/Profile/Description and check <strong>Add ballast label</strong> to print a second copy for every fixture of that type.</td></tr>
+    </table>
+  </div>
+
+<script>
+  let lastReviewUrl = null;
+  function pretty(obj){ try{return JSON.stringify(obj,null,2)}catch(e){return String(obj)} }
+  async function poll(){
+    try{
+      const r = await fetch('/api/status');
+      const s = await r.json();
+      document.getElementById('map-count').textContent = s.mappings;
+      const ds = document.getElementById('dymo-status');
+      const dp = document.getElementById('dymo-pill');
+      if(ds) ds.textContent = s.printer_ok ? 'DYMO Web API connected' : ('DYMO not ready: ' + (s.dymo_autostart || 'check DYMO Connect'));
+      if(dp) dp.className = 'pill ' + (s.printer_ok ? 'ok' : 'warn');
+      const oc = document.getElementById('override-count');
+      if(oc) oc.textContent = s.profile_overrides || 0;
+      if(s.access_urls){
+        const table=document.getElementById('access-url-table');
+        if(table) table.innerHTML=s.access_urls.map(u=>`<tr><td class="mono"><a href="${u}">${u}</a></td></tr>`).join('');
+      }
+      if(s.last_request){
+        const k=document.getElementById('last-kind'), f=document.getElementById('last-from'), t=document.getElementById('last-time');
+        if(k) k.textContent=s.last_request.kind || 'unknown';
+        if(f) f.textContent=s.last_request.remote_addr || 'unknown';
+        if(t) t.textContent=s.last_request.time || 'unknown';
+      }
+      if(s.latest_review_url && s.latest_review_url !== lastReviewUrl){
+        lastReviewUrl=s.latest_review_url;
+        window.location.href=s.latest_review_url;
+      }
+    }catch(e){}
+  }
+  poll(); setInterval(poll,2500);
+</script>
+{% endblock %}
